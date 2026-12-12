@@ -1,0 +1,563 @@
+{
+  "model_version": "v1.0-dummy-202612121838",
+  "trained_at": "2026-12-12T18:38:18+07:00",
+  "data_source": "csv",
+  "rows_history": 720,
+  "rows_supervised": 695,
+  "split": {
+    "method": "chronological 80/20",
+    "train_rows": 556,
+    "test_rows": 139,
+    "train_period": [
+      "2026-11-02T00:00:00+07:00",
+      "2026-11-25T03:00:00+07:00"
+    ],
+    "test_period": [
+      "2026-11-25T04:00:00+07:00",
+      "2026-11-30T22:00:00+07:00"
+    ]
+  },
+  "cv": {
+    "method": "TimeSeriesSplit (train only)",
+    "n_splits": 5,
+    "scoring": "MAE"
+  },
+  "feature_columns": [
+    "do_level",
+    "do_level_lag1",
+    "do_level_lag2",
+    "do_level_lag3",
+    "do_level_lag24",
+    "do_level_delta1",
+    "do_level_roll3",
+    "ph_level",
+    "ph_level_lag1",
+    "ph_level_lag2",
+    "ph_level_lag3",
+    "ph_level_lag24",
+    "ph_level_delta1",
+    "ph_level_roll3",
+    "temperature",
+    "temperature_lag1",
+    "temperature_lag2",
+    "temperature_lag3",
+    "temperature_lag24",
+    "temperature_delta1",
+    "temperature_roll3",
+    "hour_sin",
+    "hour_cos",
+    "aerator_status"
+  ],
+  "include_aerator": true,
+  "targets": {
+    "do_level": {
+      "selected_algorithm": "ridge",
+      "selected_params": {
+        "alpha": 1.0
+      },
+      "selection_criterion": "mean CV MAE (TimeSeriesSplit pada train)",
+      "cv": {
+        "xgboost": {
+          "best_params": {
+            "max_depth": 5,
+            "learning_rate": 0.03,
+            "n_estimators": 150
+          },
+          "cv_mae": 0.16034565305709836,
+          "cv_mae_std": 0.021674743255657766
+        },
+        "random_forest": {
+          "best_params": {
+            "max_depth": null,
+            "min_samples_leaf": 1
+          },
+          "cv_mae": 0.16610753623188407,
+          "cv_mae_std": 0.025685430139177255
+        },
+        "ridge": {
+          "best_params": {
+            "alpha": 1.0
+          },
+          "cv_mae": 0.1350984709458791,
+          "cv_mae_std": 0.00935020091281473
+        },
+        "naive_persistence": {
+          "best_params": {},
+          "cv_mae": 0.30015217391304344,
+          "cv_mae_std": 0.017795918267803138
+        },
+        "seasonal_naive": {
+          "best_params": {},
+          "cv_mae": 0.3562391304347826,
+          "cv_mae_std": 0.06750070363002307
+        }
+      },
+      "test_metrics": {
+        "xgboost": {
+          "mae": 0.15012122140513906,
+          "rmse": 0.1946407361882769,
+          "r2": 0.9812584664102941
+        },
+        "random_forest": {
+          "mae": 0.14940479616306945,
+          "rmse": 0.19052797294156448,
+          "r2": 0.9820421168045698
+        },
+        "ridge": {
+          "mae": 0.14452068841379348,
+          "rmse": 0.18270952651583772,
+          "r2": 0.9834857052067933
+        },
+        "naive_persistence": {
+          "mae": 0.3354676258992806,
+          "rmse": 0.4264754330134724,
+          "r2": 0.9100242063416389
+        },
+        "seasonal_naive": {
+          "mae": 0.5590647482014388,
+          "rmse": 0.8544740483365046,
+          "r2": 0.6388102620927194
+        }
+      },
+      "selected_beats_naive_on_test": true,
+      "selected_beats_seasonal_naive_on_test": true
+    },
+    "ph_level": {
+      "selected_algorithm": "ridge",
+      "selected_params": {
+        "alpha": 10.0
+      },
+      "selection_criterion": "mean CV MAE (TimeSeriesSplit pada train)",
+      "cv": {
+        "xgboost": {
+          "best_params": {
+            "max_depth": 5,
+            "learning_rate": 0.1,
+            "n_estimators": 150
+          },
+          "cv_mae": 0.05559369103804879,
+          "cv_mae_std": 0.022455269378021968
+        },
+        "random_forest": {
+          "best_params": {
+            "max_depth": 8,
+            "min_samples_leaf": 1
+          },
+          "cv_mae": 0.051200814920464285,
+          "cv_mae_std": 0.014827182769674289
+        },
+        "ridge": {
+          "best_params": {
+            "alpha": 10.0
+          },
+          "cv_mae": 0.045130566699841515,
+          "cv_mae_std": 0.006549445432247596
+        },
+        "naive_persistence": {
+          "best_params": {},
+          "cv_mae": 0.08117391304347825,
+          "cv_mae_std": 0.009601561388462208
+        },
+        "seasonal_naive": {
+          "best_params": {},
+          "cv_mae": 0.11234782608695645,
+          "cv_mae_std": 0.037446470931920904
+        }
+      },
+      "test_metrics": {
+        "xgboost": {
+          "mae": 0.046230955741388316,
+          "rmse": 0.0637935092298684,
+          "r2": 0.9778404426796522
+        },
+        "random_forest": {
+          "mae": 0.047978660940572626,
+          "rmse": 0.06646204140320322,
+          "r2": 0.9759477644937515
+        },
+        "ridge": {
+          "mae": 0.04464686558311156,
+          "rmse": 0.05747313151277795,
+          "r2": 0.9820138663482618
+        },
+        "naive_persistence": {
+          "mae": 0.10000000000000002,
+          "rmse": 0.1297313216896295,
+          "r2": 0.9083573203420581
+        },
+        "seasonal_naive": {
+          "mae": 0.19712230215827342,
+          "rmse": 0.33404863299919835,
+          "r2": 0.39238639153697297
+        }
+      },
+      "selected_beats_naive_on_test": true,
+      "selected_beats_seasonal_naive_on_test": true
+    },
+    "temperature": {
+      "selected_algorithm": "ridge",
+      "selected_params": {
+        "alpha": 0.1
+      },
+      "selection_criterion": "mean CV MAE (TimeSeriesSplit pada train)",
+      "cv": {
+        "xgboost": {
+          "best_params": {
+            "max_depth": 4,
+            "learning_rate": 0.03,
+            "n_estimators": 400
+          },
+          "cv_mae": 0.24034638794608734,
+          "cv_mae_std": 0.12455923690445836
+        },
+        "random_forest": {
+          "best_params": {
+            "max_depth": null,
+            "min_samples_leaf": 1
+          },
+          "cv_mae": 0.21821971014492272,
+          "cv_mae_std": 0.07618704325090264
+        },
+        "ridge": {
+          "best_params": {
+            "alpha": 0.1
+          },
+          "cv_mae": 0.16375196452899024,
+          "cv_mae_std": 0.010969974008031498
+        },
+        "naive_persistence": {
+          "best_params": {},
+          "cv_mae": 0.3575434782608696,
+          "cv_mae_std": 0.05156311858768547
+        },
+        "seasonal_naive": {
+          "best_params": {},
+          "cv_mae": 0.6117173913043478,
+          "cv_mae_std": 0.20576607058356974
+        }
+      },
+      "test_metrics": {
+        "xgboost": {
+          "mae": 0.1738667736465124,
+          "rmse": 0.2526509878446001,
+          "r2": 0.9864384818075324
+        },
+        "random_forest": {
+          "mae": 0.20116115107913835,
+          "rmse": 0.29666980870267745,
+          "r2": 0.981301231159552
+        },
+        "ridge": {
+          "mae": 0.1830894047733996,
+          "rmse": 0.24989326226866146,
+          "r2": 0.9867329183199406
+        },
+        "naive_persistence": {
+          "mae": 0.4761151079136691,
+          "rmse": 0.6284913991845241,
+          "r2": 0.9160800942875227
+        },
+        "seasonal_naive": {
+          "mae": 1.0571942446043165,
+          "rmse": 1.8549317891626216,
+          "r2": 0.26899188562538534
+        }
+      },
+      "selected_beats_naive_on_test": true,
+      "selected_beats_seasonal_naive_on_test": true
+    }
+  },
+  "water_quality": {
+    "selected_models": {
+      "labels": [
+        "Optimal",
+        "Waspada",
+        "Kritis"
+      ],
+      "confusion_matrix": [
+        [
+          98,
+          2,
+          0
+        ],
+        [
+          5,
+          25,
+          0
+        ],
+        [
+          0,
+          0,
+          9
+        ]
+      ],
+      "confusion_matrix_note": "baris = aktual (rule engine pada nilai aktual t+1), kolom = prediksi",
+      "accuracy": 0.9496402877697842,
+      "per_class": {
+        "Optimal": {
+          "precision": 0.9514563106796117,
+          "recall": 0.98,
+          "f1": 0.9655172413793104,
+          "support": 100
+        },
+        "Waspada": {
+          "precision": 0.9259259259259259,
+          "recall": 0.8333333333333334,
+          "f1": 0.8771929824561403,
+          "support": 30
+        },
+        "Kritis": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 9
+        }
+      },
+      "recall_kritis": 1.0
+    },
+    "per_family": {
+      "xgboost": {
+        "labels": [
+          "Optimal",
+          "Waspada",
+          "Kritis"
+        ],
+        "confusion_matrix": [
+          [
+            98,
+            2,
+            0
+          ],
+          [
+            6,
+            24,
+            0
+          ],
+          [
+            0,
+            0,
+            9
+          ]
+        ],
+        "confusion_matrix_note": "baris = aktual (rule engine pada nilai aktual t+1), kolom = prediksi",
+        "accuracy": 0.9424460431654677,
+        "per_class": {
+          "Optimal": {
+            "precision": 0.9423076923076923,
+            "recall": 0.98,
+            "f1": 0.9607843137254902,
+            "support": 100
+          },
+          "Waspada": {
+            "precision": 0.9230769230769231,
+            "recall": 0.8,
+            "f1": 0.8571428571428571,
+            "support": 30
+          },
+          "Kritis": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 9
+          }
+        },
+        "recall_kritis": 1.0
+      },
+      "random_forest": {
+        "labels": [
+          "Optimal",
+          "Waspada",
+          "Kritis"
+        ],
+        "confusion_matrix": [
+          [
+            98,
+            2,
+            0
+          ],
+          [
+            6,
+            24,
+            0
+          ],
+          [
+            0,
+            0,
+            9
+          ]
+        ],
+        "confusion_matrix_note": "baris = aktual (rule engine pada nilai aktual t+1), kolom = prediksi",
+        "accuracy": 0.9424460431654677,
+        "per_class": {
+          "Optimal": {
+            "precision": 0.9423076923076923,
+            "recall": 0.98,
+            "f1": 0.9607843137254902,
+            "support": 100
+          },
+          "Waspada": {
+            "precision": 0.9230769230769231,
+            "recall": 0.8,
+            "f1": 0.8571428571428571,
+            "support": 30
+          },
+          "Kritis": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 9
+          }
+        },
+        "recall_kritis": 1.0
+      },
+      "ridge": {
+        "labels": [
+          "Optimal",
+          "Waspada",
+          "Kritis"
+        ],
+        "confusion_matrix": [
+          [
+            98,
+            2,
+            0
+          ],
+          [
+            5,
+            25,
+            0
+          ],
+          [
+            0,
+            0,
+            9
+          ]
+        ],
+        "confusion_matrix_note": "baris = aktual (rule engine pada nilai aktual t+1), kolom = prediksi",
+        "accuracy": 0.9496402877697842,
+        "per_class": {
+          "Optimal": {
+            "precision": 0.9514563106796117,
+            "recall": 0.98,
+            "f1": 0.9655172413793104,
+            "support": 100
+          },
+          "Waspada": {
+            "precision": 0.9259259259259259,
+            "recall": 0.8333333333333334,
+            "f1": 0.8771929824561403,
+            "support": 30
+          },
+          "Kritis": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 9
+          }
+        },
+        "recall_kritis": 1.0
+      },
+      "naive_persistence": {
+        "labels": [
+          "Optimal",
+          "Waspada",
+          "Kritis"
+        ],
+        "confusion_matrix": [
+          [
+            90,
+            10,
+            0
+          ],
+          [
+            10,
+            18,
+            2
+          ],
+          [
+            0,
+            2,
+            7
+          ]
+        ],
+        "confusion_matrix_note": "baris = aktual (rule engine pada nilai aktual t+1), kolom = prediksi",
+        "accuracy": 0.8273381294964028,
+        "per_class": {
+          "Optimal": {
+            "precision": 0.9,
+            "recall": 0.9,
+            "f1": 0.9,
+            "support": 100
+          },
+          "Waspada": {
+            "precision": 0.6,
+            "recall": 0.6,
+            "f1": 0.6,
+            "support": 30
+          },
+          "Kritis": {
+            "precision": 0.7777777777777778,
+            "recall": 0.7777777777777778,
+            "f1": 0.7777777777777778,
+            "support": 9
+          }
+        },
+        "recall_kritis": 0.7777777777777778
+      },
+      "seasonal_naive": {
+        "labels": [
+          "Optimal",
+          "Waspada",
+          "Kritis"
+        ],
+        "confusion_matrix": [
+          [
+            91,
+            8,
+            1
+          ],
+          [
+            14,
+            13,
+            3
+          ],
+          [
+            3,
+            6,
+            0
+          ]
+        ],
+        "confusion_matrix_note": "baris = aktual (rule engine pada nilai aktual t+1), kolom = prediksi",
+        "accuracy": 0.7482014388489209,
+        "per_class": {
+          "Optimal": {
+            "precision": 0.8425925925925926,
+            "recall": 0.91,
+            "f1": 0.875,
+            "support": 100
+          },
+          "Waspada": {
+            "precision": 0.48148148148148145,
+            "recall": 0.43333333333333335,
+            "f1": 0.45614035087719296,
+            "support": 30
+          },
+          "Kritis": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 9
+          }
+        },
+        "recall_kritis": 0.0
+      }
+    },
+    "test_status_distribution": {
+      "Optimal": 100,
+      "Waspada": 30,
+      "Kritis": 9
+    }
+  },
+  "final_model_fit": "train+test (seluruh data) setelah evaluasi",
+  "training_seconds": 147.4
+}

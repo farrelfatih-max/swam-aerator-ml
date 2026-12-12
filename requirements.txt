@@ -1,0 +1,18 @@
+# Python 3.11 — semua versi di-pin agar reproducible.
+numpy==1.26.4
+pandas==2.2.3
+scikit-learn==1.5.2
+xgboost==2.1.3
+joblib==1.4.2
+fastapi==0.115.6
+uvicorn==0.32.1
+pydantic==2.10.4
+apscheduler==3.10.4
+SQLAlchemy==2.0.36
+psycopg2-binary==2.9.10
+firebase-admin==6.6.0
+python-dotenv==1.0.1
+pytest==8.3.4
+# Pendukung: TestClient FastAPI (tests) & database zona waktu IANA di Windows.
+httpx==0.27.2
+tzdata==2024.2

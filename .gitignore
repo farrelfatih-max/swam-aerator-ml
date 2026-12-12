@@ -1,0 +1,16 @@
+# Python & environment
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+*.tmp
+
+# Data & hasil prediksi lokal
+data/ml_predictions.csv
+
+# Kredensial / service account Firebase
+secrets/
+*firebase*adminsdk*.json
+*service-account*.json
+serviceAccountKey.json

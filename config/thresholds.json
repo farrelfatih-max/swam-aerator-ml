@@ -1,0 +1,35 @@
+{
+  "description": "Ambang batas kualitas air budidaya air tawar. Setiap parameter dievaluasi berurutan terhadap 'bands'; nilai yang tidak masuk band mana pun otomatis berstatus default_status (Kritis), sehingga tidak ada celah.",
+  "status_order": ["Optimal", "Waspada", "Kritis"],
+  "default_status": "Kritis",
+  "alert_template": "{label} diprediksi {direction} ke zona {status} ({value})",
+  "direction_words": {"below": "turun", "above": "naik"},
+  "parameters": {
+    "do_level": {
+      "label": "DO",
+      "unit": "mg/L",
+      "bands": [
+        {"status": "Optimal", "min": 5.0, "min_inclusive": true, "max": null, "max_inclusive": false},
+        {"status": "Waspada", "min": 3.5, "min_inclusive": true, "max": 5.0, "max_inclusive": false}
+      ]
+    },
+    "ph_level": {
+      "label": "pH",
+      "unit": "",
+      "bands": [
+        {"status": "Optimal", "min": 6.5, "min_inclusive": true, "max": 8.5, "max_inclusive": true},
+        {"status": "Waspada", "min": 6.0, "min_inclusive": true, "max": 6.5, "max_inclusive": false},
+        {"status": "Waspada", "min": 8.5, "min_inclusive": false, "max": 9.0, "max_inclusive": true}
+      ]
+    },
+    "temperature": {
+      "label": "Suhu",
+      "unit": "°C",
+      "bands": [
+        {"status": "Optimal", "min": 25.0, "min_inclusive": true, "max": 30.0, "max_inclusive": true},
+        {"status": "Waspada", "min": 22.0, "min_inclusive": true, "max": 25.0, "max_inclusive": false},
+        {"status": "Waspada", "min": 30.0, "min_inclusive": false, "max": 32.0, "max_inclusive": true}
+      ]
+    }
+  }
+}

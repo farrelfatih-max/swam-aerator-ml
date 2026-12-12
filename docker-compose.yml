@@ -1,0 +1,28 @@
+# PostgreSQL 16 untuk pengembangan & tes integrasi.
+#   docker compose up -d
+# init_db.sql otomatis dieksekusi SAAT PERTAMA volume dibuat (docker-entrypoint-initdb.d).
+# Reset total (hapus data): docker compose down -v
+services:
+  postgres:
+    image: postgres:16
+    container_name: swam-aerator-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: swam_aerator
+      TZ: Asia/Jakarta
+      PGTZ: Asia/Jakarta
+    ports:
+      - "55433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/01_init_db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d swam_aerator"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
