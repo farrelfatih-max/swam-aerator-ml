@@ -6,7 +6,7 @@ Arsitektur dipisah menjadi dua tahap:
 1. **Regresi 1-Step-Ahead (`src/train.py`, `src/predict.py`)**: 3 model terpisah untuk `do_level`, `ph_level`, dan `temperature` menggunakan fitur *lag* ($t-1, t-2, t-3, t-24$), *delta*, *rolling mean* 3 jam, waktu siklik, dan `aerator_status` (opsional).
 2. **Rule Engine Berbasis Tabel (`src/rules.py`, `config/thresholds.json`)**: menerjemahkan prediksi angka menjadi status `Optimal`, `Waspada`, atau `Kritis` serta pesan peringatan Bahasa Indonesia dengan batas kontinu tanpa celah.
 
-Pergantian sumber data antara **Fase 1 (`csv`)** dan **Fase 2 (`postgres`)** diatur melalui variabel lingkungan `DATA_SOURCE` tanpa mengubah kode inti. Repo ML ini **hanya membaca** tabel `sensor_logs` (penulisan `sensor_logs` dilakukan oleh sistem ingestion terpisah) dan menulis hasil prediksi ke `ml_predictions` serta node Firebase RTDB `latest_prediction` (opsional).
+Pergantian sumber data antara **Fase 1 (`csv`)** dan **Fase 2 (`postgres`)** diatur melalui variabel lingkungan `DATA_SOURCE` tanpa mengubah kode inti. Repo ML ini **hanya membaca** tabel `sensor_logs` (penulisan `sensor_logs` dilakukan oleh sistem ingestion terpisah) dan menulis hasil prediksi ke `ml_predictions` serta node Firebase RTDB `devices/{device_id}/prediction` (default `devices/swarm01/prediction`, opsional).
 
 ---
 
@@ -27,7 +27,8 @@ swam-aerator-ml/
 │   ├── temp_model.joblib
 │   └── metrics.json                # Laporan evaluasi lengkap
 ├── scripts/
-│   ├── init_db.sql                 # DDL PostgreSQL (sensor_logs & ml_predictions)
+│   ├── init_db.sql                 # DDL PostgreSQL (sensor_samples, sensor_logs, ml_predictions)
+│   ├── migrate_add_sensor_samples.sql # Migrasi non-destruktif tambah tabel sensor_samples
 │   ├── generate_dummy_data.py      # Generator 720 baris data realistis (seed=42)
 │   ├── verify_dummy_data.py        # Verifikasi distribusi status, anomali, efek aerator
 │   └── seed_postgres_from_csv.py   # Memuat CSV dummy ke PostgreSQL untuk uji coba
@@ -36,13 +37,14 @@ swam-aerator-ml/
 │   │   ├── base.py                 # Interface DataAdapter
 │   │   ├── csv_adapter.py          # Fase 1: baca CSV, arsip prediksi CSV
 │   │   ├── postgres_adapter.py     # Fase 2: baca sensor_logs, upsert ml_predictions
-│   │   ├── firebase_sync.py        # Opsional: push latest_prediction ke Firebase RTDB
+│   │   ├── firebase_sync.py        # Opsional: tulis payload datar (set) ke devices/{device_id}/prediction di Firebase RTDB
 │   │   └── db_schema.py            # Definisi tabel SQLAlchemy Core
 │   ├── features.py                 # Validasi rentang, reindex, ffill<=2j, fitur tanpa leakage
 │   ├── rules.py                    # Rule Engine berbasis tabel thresholds.json
 │   ├── model_store.py              # Bundle .joblib atomik & PersistenceRegressor
 │   ├── train.py                    # Split 80/20, TimeSeriesSplit (train only), evaluasi
 │   ├── predict.py                  # Pipeline inference & fallback-persistence
+│   ├── ingest.py                   # Ingestion read-only Firebase -> sensor_samples -> sensor_logs
 │   ├── worker.py                   # Scheduler APScheduler tiap jam menit :01 + retry 3x2m
 │   └── api.py                      # FastAPI (/predict, /health, /retrain)
 ├── tests/
@@ -163,6 +165,61 @@ pytest -m postgres -v
 
 ---
 
+## Ingestion Firebase -> PostgreSQL & Jadwal
+
+Modul [`src/ingest.py`](src/ingest.py) mengambil data sensor dari Firebase RTDB secara **read-only** (hanya membaca `devices/{FIREBASE_DEVICE_ID}/latest` dan `status`, tidak pernah menulis ke `latest`/`history`/`control`/`status`), lalu mengagregasikannya per jam sebelum dipakai oleh worker prediksi:
+
+```text
+Firebase RTDB (latest + status, read-only)
+  └─▶ sample_once() [tiap 5 menit] ─▶ sensor_samples (ON CONFLICT DO NOTHING)
+        └─▶ aggregate_hour() [:00:30, median per jam] ─▶ sensor_logs (ON CONFLICT DO UPDATE)
+              └─▶ worker.py [:01] ─▶ ml_predictions (upsert) + devices/{device_id}/prediction (set)
+```
+
+### Migrasi Database yang Sudah Berjalan
+
+Jika container PostgreSQL sudah dibuat sebelum `sensor_samples` ditambahkan, jalankan migrasi tanpa menghapus volume:
+
+```powershell
+psql "postgresql://postgres:postgres@127.0.0.1:55433/swam_aerator" -f scripts/migrate_add_sensor_samples.sql
+# atau langsung ke container Docker:
+Get-Content scripts/migrate_add_sensor_samples.sql | docker exec -i swam-aerator-postgres psql -U postgres -d swam_aerator
+```
+
+### Perintah CLI Ingestion
+
+Wajib mengisi `DATABASE_URL`, `FIREBASE_DB_URL`, dan `FIREBASE_CREDENTIALS_PATH` di `.env` (jika belum lengkap, CLI keluar dengan pesan jelas tanpa crash):
+
+```powershell
+# Ambil 1 sampel dari Firebase -> sensor_samples
+python -m src.ingest --sample-once
+
+# Agregasi median jam berjalan (:00) -> sensor_logs
+python -m src.ingest --aggregate-now
+
+# Agregasi ulang N jam terakhir (mis. 24 jam)
+python -m src.ingest --backfill-hours 24
+
+# Jalankan scheduler ingestion terus-menerus (APScheduler, Asia/Jakarta)
+python -m src.ingest --run
+```
+
+### Tabel Jadwal (Timezone `Asia/Jakarta`)
+
+| Tugas | Modul | Jadwal | Kebijakan Penulisan & Ketahanan Error |
+|---|---|---|---|
+| **Sampling sensor** | `src/ingest.py` (`--run`) | Setiap `SAMPLE_INTERVAL_MIN` menit (default **5 menit**) | `INSERT ... ON CONFLICT (sampled_at) DO NOTHING`; kegagalan Firebase/DB di-log tanpa mematikan scheduler. |
+| **Agregasi per jam** | `src/ingest.py` (`--run`) | Setiap jam pada **`:00:30`** | Median `(hour_end - 1j, hour_end]`, `UPSERT` ke `sensor_logs` jika sampel $\ge$ `MIN_SAMPLES_PER_HOUR` (default **6**). |
+| **Prediksi & sync** | `src/worker.py` | Setiap jam pada **`:01`** (retry **3×2 menit**) | `ml_predictions` di-`upsert` per `target_time` (arsip tetap utuh); Firebase `devices/{device_id}/prediction` ditimpa dengan `set()`. |
+
+### Asumsi Ingestion & Payload Prediksi
+
+* **Validasi sampel (`sample_once`)**: `ts` (epoch ms) harus `> 0` dan tidak sama dengan `sampled_at` terakhir; nilai `do`, `ph`, `temp` harus numerik dalam rentang fisik (`DO 0–20`, `pH 0–14`, `suhu 0–50`). Nilai `DO == 20.0` tetap diterima namun dicatat sebagai `WARNING`.
+* **Agregasi median tahan outlier**: memakai `statistics.median` pada jendela `(hour_end - 1 jam, hour_end]` dan modus untuk `aerator_status` (boleh `NULL`). Jika jumlah sampel `< MIN_SAMPLES_PER_HOUR`, jam tersebut dilewati (`WARNING`) dan tidak menulis baris ke `sensor_logs`.
+* **Kedaluwarsa di Web Next.js**: payload di `devices/{device_id}/prediction` selalu menyertakan `ts` (epoch ms saat prediksi dibuat) agar frontend Next.js dapat menandai prediksi sebagai kedaluwarsa jika usianya `> 2 jam`.
+
+---
+
 ## Hasil Evaluasi Training (Data Dummy Fase 1)
 
 Hasil berikut berasal langsung dari eksekusi `python -m src.train` (`models/metrics.json`, versi `v1.0-dummy-202612111537`, `DATA_SOURCE=csv`, 720 baris -> 695 sampel *supervised* setelah lag $t-24$, split kronologis **556 train / 139 test**).
@@ -222,21 +279,22 @@ Confusion matrix model terpilih (baris = aktual dari rule engine pada nilai $t+1
 4. **Refit model final**: Evaluasi performa menggunakan split kronologis 80/20 dan `TimeSeriesSplit` hanya pada 80% train. Setelah skor test dilaporkan ke `metrics.json`, algoritma pemenang di-refit pada 100% data (`train + test`) untuk menghasilkan `.joblib` produksi.
 5. **Arsip prediksi mode CSV**: Saat `DATA_SOURCE=csv`, prediksi dari `worker` atau `predict.py --save` di-upsert (berdasarkan `target_time`) secara atomik ke `data/ml_predictions.csv` sebagai pengganti tabel `ml_predictions`.
 6. **Portabilitas `init_db.sql`**: Baris awal `scripts/init_db.sql` menggunakan `SET TIME ZONE INTERVAL '+07:00';` (bukan nama IANA `'Asia/Jakarta'`) agar tetap berhasil pada instalasi PostgreSQL minimal yang tidak menyertakan paket tzdata eksternal.
-7. **Kepemilikan data**: Subsistem ML hanya membaca `sensor_logs`; sistem ingestion ESP32 bertanggung jawab menulis baris per jam ke `sensor_logs`.
+7. **Kepemilikan data**: Pipeline prediksi (`src/predict.py` & `src/worker.py`) hanya membaca `sensor_logs`; pengisian `sensor_logs` dapat dilakukan oleh modul ingestion [`src/ingest.py`](src/ingest.py) (dari Firebase `latest` & `status` secara read-only) maupun sistem ingestion ESP32 terpisah.
+8. **Sinkronisasi Firebase RTDB**: Jika `FIREBASE_DB_URL` dan `FIREBASE_CREDENTIALS_PATH` aktif, worker menulis payload datar (`do_next`, `ph_next`, `temp_next`, `horizon_min=60`, `model`, `ts`, `target_ts`, `water_quality`, `alerts`, `predicted_at`, `target_time`) menimpa node dengan `set()` (bukan `push()`) pada `FIREBASE_PREDICTION_PATH` (default `devices/{device_id}/prediction`) dengan `FIREBASE_DEVICE_ID` (default `swarm01`). Semua error Firebase ditangkap & di-log agar tidak mengganggu penyimpanan ke PostgreSQL.
 
 ---
 
 ## Status Verifikasi
 
-* **Total `80 tes lulus`** (dijalankan dengan Python 3.11.9: `73 passed` tanpa `TEST_DATABASE_URL` + `7 passed` tes integrasi PostgreSQL asli pada `postgres:16` Docker).
+* **Suite tes (Python 3.11.9):** `102 passed, 9 skipped` pada `pytest -v` tanpa `TEST_DATABASE_URL` (seluruh unit/API, Firebase unit test, dan ingestion unit test lulus). `9` tes `@pytest.mark.postgres` (`tests/test_postgres_integration.py`) di-skip pada run tanpa DB; dari `9` tes tersebut, `7` tes awal sebelumnya sudah lulus di `postgres:16` Docker, sedangkan `2` tes baru untuk `sensor_samples` & migrasi SQL belum dijalankan terhadap container `postgres:16` asli pada sesi ini.
 * **Catatan penting:** Seluruh metrik evaluasi training pada bagian sebelumnya (`models/metrics.json`) berasal **hanya dari data dummy sintetis** sehingga **bukan klaim performa di kolam nyata**; evaluasi ulang wajib dilakukan setelah data sensor asli terkumpul.
 
 | Komponen / Pengujian | Status | Catatan Jujur |
 |---|---|---|
 | **Data dummy (`generate_dummy_data.py` & `verify_dummy_data.py`)** | **Terverifikasi** | 720 baris (`Optimal` 549, `Waspada` 150, `Kritis` 21); 20% terakhir memiliki 9 `Kritis` & 32 `Waspada`; aturan kausal `aerator_status` & efek positif terverifikasi (observasional + kontrafaktual); exit code `1` teruji pada CSV yang gagal. |
-| **Rule engine, Features, Predict, Worker, API (unit & FastAPI `TestClient`)** | **Terverifikasi** | Seluruh unit test lulus (`pytest -v`: `80 passed` bersama integrasi PostgreSQL), termasuk `test_adapters.py` yang memakai SQLite in-memory khusus untuk logika non-dialek. Uji live `uvicorn src.api:app` juga lulus pada `GET /health` (200), `POST /predict` (200), dan `POST /retrain` tanpa key (401). |
-| **PostgreSQL asli & `docker-compose.yml` (`@pytest.mark.postgres`)** | **Terverifikasi (`postgres:16` Docker asli)** | `docker compose up -d` berhasil dijalankan, kontainer `postgres:16` berstatus **healthy** (mapping port `"55433:5432"`, `127.0.0.1:55433`), dan **`7/7` tes integrasi `pytest -m postgres` lulus** (upsert `ml_predictions` tanpa duplikat, `UNIQUE(recorded_at)` menolak duplikat, `alerts` JSONB round-trip sebagai `list`, `TIMESTAMPTZ` `+07:00` tidak bergeser, `seed_postgres_from_csv.py` idempoten, `PostgresAdapter.get_history(48)`, serta tabel tanpa kolom `aerator_status`). |
-| **Firebase Realtime Database (`firebase_sync.py`)** | **Sebagian (lokal saja)** | Diuji untuk kondisi nonaktif (env kosong -> no-op) dan kredensial gagal (error ditangkap, penyimpanan ke DB tetap sukses). Belum diuji langsung ke instance Firebase RTDB sungguhan. |
+| **Rule engine, Features, Predict, Worker, API, Ingestion unit (`pytest -v`)** | **Terverifikasi (lokal & SQLite/mock)** | `102 passed, 9 skipped` tanpa `TEST_DATABASE_URL`, mencakup `test_adapters.py` (SQLite in-memory) dan `test_ingest.py` (22 unit test: pemetaan field, `DO == 20.0` warning, penolakan rentang/`ts=0`/duplikat, median tahan outlier, minimum sampel per jam, agregasi idempoten, jadwal APScheduler, dan validasi env). Uji live `uvicorn src.api:app` sebelumnya juga lulus pada `GET /health` (200), `POST /predict` (200), dan `POST /retrain` tanpa key (401). |
+| **PostgreSQL asli & `docker-compose.yml` (`@pytest.mark.postgres`)** | **Sebagian terverifikasi (`postgres:16` Docker)** | `7/7` tes integrasi sebelumnya (`ml_predictions`, `sensor_logs`, `seed_postgres_from_csv.py`, `TIMESTAMPTZ`, `JSONB`) lulus di `postgres:16` Docker (`docker compose up -d`, container healthy, `127.0.0.1:55433`). **`2` tes integrasi PostgreSQL baru** untuk `src/ingest.py` (`sensor_samples`) dan `migrate_add_sensor_samples.sql` belum dijalankan ke container `postgres:16` asli karena `TEST_DATABASE_URL` tidak diset pada sesi ini. |
+| **Firebase Realtime Database (`firebase_sync.py` & `src/ingest.py`)** | **Sebagian (mock unit test saja)** | Teruji melalui mock (`tests/test_firebase_sync.py`, `tests/test_ingest.py`, `tests/test_adapters.py`): read-only `.get()` pada `latest`/`status`, path `devices/{device_id}/prediction`, payload datar (`ts` epoch ms), `set()` (bukan `push()`), log INFO eksplisit, dan isolasi error tulis. **Belum diuji langsung ke instance Firebase RTDB sungguhan.** |
 
 ### Troubleshooting
 

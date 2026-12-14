@@ -5,8 +5,9 @@ Alur per siklus:
   2. Jika baris jam :00 saat ini belum ada (sumber real-time), retry hingga 3x dengan
      jeda 2 menit; setelah itu tetap lanjut (rule kesegaran data menentukan model/fallback).
   3. Prediksi t+1 + rule engine.
-  4. Simpan ke ml_predictions (upsert by target_time), lalu timpa latest_prediction di
-     Firebase. Kegagalan Firebase tidak memengaruhi penyimpanan PostgreSQL.
+  4. Simpan ke ml_predictions (upsert by target_time), lalu timpa node prediksi
+     (devices/{device_id}/prediction) di Firebase. Kegagalan Firebase tidak
+     memengaruhi penyimpanan PostgreSQL.
 
 Jalankan:  python -m src.worker          (terjadwal, blocking)
            python -m src.worker --once   (satu siklus sekarang, untuk uji)

@@ -32,3 +32,16 @@ CREATE TABLE IF NOT EXISTS ml_predictions (
 );
 
 CREATE INDEX IF NOT EXISTS ix_ml_predictions_predicted_at ON ml_predictions (predicted_at DESC);
+
+-- Sampel mentah berkala (mis. tiap 5 menit) dari Firebase RTDB via src/ingest.py.
+-- Idempoten: satu baris per sampled_at (ON CONFLICT DO NOTHING).
+CREATE TABLE IF NOT EXISTS sensor_samples (
+    id              SERIAL PRIMARY KEY,
+    sampled_at      TIMESTAMPTZ      NOT NULL,
+    do_level        DOUBLE PRECISION NOT NULL,
+    ph_level        DOUBLE PRECISION NOT NULL,
+    temperature     DOUBLE PRECISION NOT NULL,
+    aerator_status  BOOLEAN          NULL,
+    raw             JSONB            NULL,
+    CONSTRAINT uq_sensor_samples_sampled_at UNIQUE (sampled_at)
+);

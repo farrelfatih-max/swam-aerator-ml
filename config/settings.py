@@ -73,7 +73,10 @@ class Settings:
     retrain_api_key: str | None
     firebase_db_url: str | None
     firebase_credentials_path: Path | None
-    firebase_path: str
+    firebase_device_id: str
+    firebase_prediction_path: str
+    sample_interval_min: int
+    min_samples_per_hour: int
     log_level: str
 
     @property
@@ -83,6 +86,10 @@ class Settings:
     @property
     def metrics_path(self) -> Path:
         return self.models_dir / "metrics.json"
+
+    @property
+    def firebase_path(self) -> str:
+        return self.firebase_prediction_path.format(device_id=self.firebase_device_id).strip("/")
 
     @property
     def firebase_enabled(self) -> bool:
@@ -120,6 +127,11 @@ def get_settings() -> Settings:
         retrain_api_key=_env("RETRAIN_API_KEY"),
         firebase_db_url=_env("FIREBASE_DB_URL"),
         firebase_credentials_path=cred_path,
-        firebase_path=_env("FIREBASE_PATH", "latest_prediction"),
+        firebase_device_id=_env("FIREBASE_DEVICE_ID", "swarm01") or "swarm01",
+        firebase_prediction_path=_env(
+            "FIREBASE_PREDICTION_PATH", "devices/{device_id}/prediction"
+        ) or "devices/{device_id}/prediction",
+        sample_interval_min=int(_env("SAMPLE_INTERVAL_MIN", "5")),
+        min_samples_per_hour=int(_env("MIN_SAMPLES_PER_HOUR", "6")),
         log_level=_env("LOG_LEVEL", "INFO").upper(),
     )

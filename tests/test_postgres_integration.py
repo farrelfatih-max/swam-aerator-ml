@@ -21,8 +21,9 @@ import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
 from scripts.seed_postgres_from_csv import seed
-from src.adapters.db_schema import sensor_logs
+from src.adapters.db_schema import sensor_logs, sensor_samples
 from src.adapters.postgres_adapter import PostgresAdapter
+from src.ingest import aggregate_hour, sample_once
 
 TEST_URL = os.getenv("TEST_DATABASE_URL", "").strip()
 ROOT = Path(__file__).resolve().parents[1]
@@ -75,7 +76,7 @@ def pg_schema():
 def pg(pg_schema):
     schema, engine = pg_schema
     with engine.begin() as conn:
-        conn.exec_driver_sql("TRUNCATE sensor_logs, ml_predictions RESTART IDENTITY")
+        conn.exec_driver_sql("TRUNCATE sensor_samples, sensor_logs, ml_predictions RESTART IDENTITY")
     return engine
 
 
@@ -195,3 +196,46 @@ def test_adapter_works_when_aerator_column_absent(pg_schema):
         eng.dispose()
         with engine.begin() as conn:
             conn.exec_driver_sql(f'DROP SCHEMA "{schema}" CASCADE')
+
+
+def test_ingest_sample_and_aggregate_on_real_postgres(pg):
+    hour_end = datetime(2026, 12, 14, 14, 0, tzinfo=WIB)
+    base_ms = int((hour_end - timedelta(minutes=55)).timestamp() * 1000)
+    samples = [
+        ({"do": 6.0 + 0.1 * i, "ph": 7.2, "temp": 28.0, "ts": base_ms + i * 300_000}, {"aerator_state": i % 2 == 0})
+        for i in range(6)
+    ]
+    for latest, status in samples:
+        assert sample_once(pg, reader=lambda l=latest, s=status: (l, s)) is True
+    # Duplikat ts tidak diinsert dua kali (ON CONFLICT DO NOTHING)
+    assert sample_once(pg, reader=lambda: samples[-1]) is False
+
+    with pg.connect() as conn:
+        count_samples = conn.execute(sa.select(sa.func.count()).select_from(sensor_samples)).scalar_one()
+        raw_type = conn.execute(sa.text("SELECT pg_typeof(raw)::text FROM sensor_samples LIMIT 1")).scalar_one()
+    assert count_samples == 6
+    assert raw_type == "jsonb"
+
+    row = aggregate_hour(hour_end, pg, min_samples=6)
+    assert row is not None
+    assert row["do_level"] == pytest.approx(6.25)
+    # Jalankan ulang -> idempoten (ON CONFLICT DO UPDATE)
+    assert aggregate_hour(hour_end, pg, min_samples=6) is not None
+    with pg.connect() as conn:
+        assert conn.execute(sa.select(sa.func.count()).select_from(sensor_logs)).scalar_one() == 1
+
+
+def test_migrate_add_sensor_samples_sql_idempotent(pg):
+    sample_once(
+        pg,
+        reader=lambda: (
+            {"do": 6.4, "ph": 7.3, "temp": 28.2, "ts": int(datetime(2026, 12, 14, 15, 5, tzinfo=WIB).timestamp() * 1000)},
+            {"aerator_state": True},
+        ),
+    )
+    sql = (ROOT / "scripts" / "migrate_add_sensor_samples.sql").read_text(encoding="utf-8")
+    with pg.begin() as conn:
+        conn.exec_driver_sql(sql)
+        conn.exec_driver_sql(sql)
+    with pg.connect() as conn:
+        assert conn.execute(sa.select(sa.func.count()).select_from(sensor_samples)).scalar_one() == 1

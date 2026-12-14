@@ -47,3 +47,16 @@ ml_predictions = Table(
     Column("model_version", String(64), nullable=True),
     UniqueConstraint("target_time", name="uq_ml_predictions_target_time"),
 )
+
+sensor_samples = Table(
+    "sensor_samples",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("sampled_at", DateTime(timezone=True), nullable=False),
+    Column("do_level", Float, nullable=False),
+    Column("ph_level", Float, nullable=False),
+    Column("temperature", Float, nullable=False),
+    Column("aerator_status", Boolean, nullable=True),
+    Column("raw", JSON().with_variant(JSONB(), "postgresql"), nullable=True),
+    UniqueConstraint("sampled_at", name="uq_sensor_samples_sampled_at"),
+)
