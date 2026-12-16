@@ -107,6 +107,40 @@ def test_sample_once_do_exact_20_accepted_with_warning(caplog):
         assert conn.execute(sa.select(sensor_samples.c.do_level)).scalar_one() == 20.0
 
 
+def test_sample_once_rejects_simultaneous_zero_do_and_ph_with_warning(caplog):
+    engine = _sqlite_engine()
+    t1 = _ms(datetime(2026, 12, 14, 10, 15, 0, tzinfo=WIB))
+    t2 = _ms(datetime(2026, 12, 14, 10, 20, 0, tzinfo=WIB))
+
+    with caplog.at_level(logging.WARNING, logger="src.ingest"):
+        ok1 = sample_once(engine, reader=lambda: ({"do": 0, "ph": 0, "temp": 28.0, "ts": t1}, None))
+        ok2 = sample_once(engine, reader=lambda: ({"do": "0.0", "ph": 0.0, "temp": 0.0, "ts": t2}, None))
+
+    assert ok1 is False
+    assert ok2 is False
+    warnings = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 2
+    assert all("do_level=0" in msg and "ph_level=0" in msg for msg in warnings)
+    with engine.connect() as conn:
+        assert conn.execute(sa.select(sa.func.count()).select_from(sensor_samples)).scalar_one() == 0
+
+
+def test_sample_once_accepts_single_zero_do_or_single_zero_ph():
+    """Rentang fisik lain tidak berubah: DO=0 saja atau pH=0 saja tetap diterima."""
+    engine = _sqlite_engine()
+    base = datetime(2026, 12, 14, 10, 25, 0, tzinfo=WIB)
+    cases = [
+        ({"do": 0.0, "ph": 7.1, "temp": 28.0, "ts": _ms(base)}, {"aerator_state": True}),
+        ({"do": 6.2, "ph": 0.0, "temp": 28.0, "ts": _ms(base + timedelta(minutes=5))}, {"aerator_state": False}),
+        ({"do": 6.2, "ph": 7.1, "temp": 0.0, "ts": _ms(base + timedelta(minutes=10))}, None),
+    ]
+    for payload in cases:
+        assert sample_once(engine, reader=lambda p=payload: p) is True
+
+    with engine.connect() as conn:
+        assert conn.execute(sa.select(sa.func.count()).select_from(sensor_samples)).scalar_one() == 3
+
+
 # ------------------------------------------------------------ validation & duplicate ts
 @pytest.mark.parametrize(
     "latest,status",

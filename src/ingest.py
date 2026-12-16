@@ -205,6 +205,12 @@ def sample_once(
             )
             return False
 
+    if mapped["do_level"] == 0.0 and mapped["ph_level"] == 0.0:
+        logger.warning(
+            "Sampel Firebase dilewati: do_level=0 dan ph_level=0 sekaligus (sensor belum terhubung)"
+        )
+        return False
+
     if mapped["do_level"] == 20.0:
         logger.warning("Sampel Firebase: do_level=20.0 (batas atas sensor) tetap disimpan pada %s", sampled_at.isoformat())
 

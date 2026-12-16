@@ -6,9 +6,11 @@ dengan upsert berdasarkan target_time dan penulisan atomik (file sementara + os.
 from __future__ import annotations
 
 import json
+import logging
 import os
+from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import pandas as pd
 
@@ -16,19 +18,33 @@ from config.settings import get_settings
 from src.adapters.base import DataAdapter
 from src.features import to_local_ts
 
+logger = logging.getLogger(__name__)
+
+DEMO_SHIFT_WARNING = "Mode demo: timestamp data digeser ke waktu sekarang"
+
 PREDICTION_COLUMNS = [
     "predicted_at", "target_time", "pred_do", "pred_ph", "pred_temp",
     "water_quality", "alerts", "model_version",
 ]
 
 
+def _now(tz) -> datetime:
+    return datetime.now(tz)
+
+
 class CSVAdapter(DataAdapter):
     name = "csv"
 
-    def __init__(self, csv_path: str | Path | None = None, predictions_path: str | Path | None = None):
+    def __init__(
+        self,
+        csv_path: str | Path | None = None,
+        predictions_path: str | Path | None = None,
+        now_fn: Callable[[], datetime] | None = None,
+    ):
         settings = get_settings()
         self.csv_path = Path(csv_path) if csv_path else settings.csv_path
         self.predictions_path = Path(predictions_path) if predictions_path else settings.csv_predictions_path
+        self._now_fn = now_fn
 
     # ------------------------------------------------------------------ read
     def fetch_raw(self, limit: int | None = None) -> pd.DataFrame:
@@ -39,11 +55,26 @@ class CSVAdapter(DataAdapter):
         df = pd.read_csv(self.csv_path)
         if df.empty:
             return df
-        tz = get_settings().tz
+        settings = get_settings()
+        tz = settings.tz
         order = pd.Series([to_local_ts(v, tz) for v in df["recorded_at"]], index=df.index)
-        df = df.loc[order.sort_values(kind="stable").index].reset_index(drop=True)
+        sorted_idx = order.sort_values(kind="stable").index
+        df = df.loc[sorted_idx].reset_index(drop=True)
+        order = order.loc[sorted_idx].reset_index(drop=True)
         if limit is not None:
             df = df.tail(limit).reset_index(drop=True)
+            order = order.tail(limit).reset_index(drop=True)
+        if settings.demo_shift_to_now and settings.data_source == "csv":
+            valid_ts = order.dropna()
+            if not valid_ts.empty:
+                current_now = self._now_fn() if self._now_fn is not None else _now(tz)
+                anchor_hour = to_local_ts(current_now, tz).floor("h")
+                offset = anchor_hour - valid_ts.max().floor("h")
+                logger.warning(DEMO_SHIFT_WARNING)
+                df["recorded_at"] = [
+                    (t.floor("h") + offset).isoformat() if pd.notna(t) else raw
+                    for t, raw in zip(order, df["recorded_at"])
+                ]
         return df
 
     # ----------------------------------------------------------------- write

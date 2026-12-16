@@ -59,6 +59,7 @@ class Settings:
     data_source: str
     csv_path: Path
     csv_predictions_path: Path
+    demo_shift_to_now: bool
     database_url: str | None
     models_dir: Path
     thresholds_path: Path
@@ -112,6 +113,7 @@ def get_settings() -> Settings:
         data_source=data_source,
         csv_path=_path("CSV_PATH", "data/dummy_sensor_logs.csv"),
         csv_predictions_path=_path("CSV_PREDICTIONS_PATH", "data/ml_predictions.csv"),
+        demo_shift_to_now=_bool(_env("DEMO_SHIFT_TO_NOW"), default=False),
         database_url=_env("DATABASE_URL"),
         models_dir=_path("MODELS_DIR", "models"),
         thresholds_path=_path("THRESHOLDS_PATH", "config/thresholds.json"),
